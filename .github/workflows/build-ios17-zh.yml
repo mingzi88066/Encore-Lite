@@ -11,6 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo probe-ok; uname -a
+  probe14:
+    runs-on: macos-14
+    steps:
+      - run: sw_vers; xcodebuild -version
+  probe_latest:
+    runs-on: macos-latest
+    steps:
+      - run: sw_vers; xcodebuild -version
   build:
     runs-on: macos-15
     timeout-minutes: 360
