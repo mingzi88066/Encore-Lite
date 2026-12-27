@@ -1,0 +1,97 @@
+name: Build Encore Lite iOS17 中文版
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-ios17-zh.yml'
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Environment info
+        run: |
+          set -x
+          sw_vers
+          df -h /
+          xcodebuild -version
+          ls /Applications | grep -i xcode
+          xcode-select -p
+      - name: Install tools and Swift 6.4.2
+        run: |
+          set -euo pipefail
+          brew install ldid ipsw
+          (python3 -m pip install --break-system-packages numpy || python3 -m pip install --user --break-system-packages numpy)
+          curl -fL --retry 3 -o /tmp/swift.pkg https://download.swift.org/swift-6.4.2-release/xcode/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-osx.pkg
+          sudo installer -pkg /tmp/swift.pkg -target /
+          rm -f /tmp/swift.pkg
+          ls /Library/Developer/Toolchains/
+          ldid -v 2>&1 | head -2 || true
+          ipsw version 2>&1 | head -2 || true
+      - name: Setup Swift shim
+        run: |
+          set -euo pipefail
+          TOOLCHAIN=/Library/Developer/Toolchains/swift-6.4.2-RELEASE.xctoolchain
+          mkdir -p "$HOME/shim"
+          cat > "$HOME/shim/xcrun" <<EOF
+          #!/bin/bash
+          if [ "\$1" = "swiftc" ]; then shift; exec "$TOOLCHAIN/usr/bin/swiftc" "\$@"; fi
+          if [ "\$1" = "swift-demangle" ]; then shift; exec "$TOOLCHAIN/usr/bin/swift-demangle" "\$@"; fi
+          exec /usr/bin/xcrun "\$@"
+          EOF
+          chmod +x "$HOME/shim/xcrun"
+          echo "$HOME/shim" >> "$GITHUB_PATH"
+          export PATH="$HOME/shim:$PATH"
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun swiftc --version
+      - name: Fetch Swift sources
+        run: bash scripts/modern/swiftrt/fetch_sources.sh
+      - name: Reference caches
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/shim:$PATH"
+          declare -A URL
+          URL[17.0]="https://updates.cdn-apple.com/2023FallFCS/fullrestores/042-49374/D2364202-FFBF-4139-B90F-A872FCCF739F/iPhone15,2_17.0_21A329_Restore.ipsw"
+          URL[17.1]="https://updates.cdn-apple.com/2023FallFCS/fullrestores/042-07910/35ECC4D8-1EE5-4B73-8C88-0186F6C1ECBC/iPhone15,2_17.1_21B74_Restore.ipsw"
+          URL[17.2]="https://updates.cdn-apple.com/2023FallFCS/fullrestores/042-36420/CF398F92-21A9-4127-B1AC-AF7B0871FEAC/iPhone15,2_17.2_21C62_Restore.ipsw"
+          URL[17.3]="https://updates.cdn-apple.com/2024WinterFCS/fullrestores/042-81174/16619A78-E8C1-453B-A996-6826E5A4FCB8/iPhone15,2_17.3_21D50_Restore.ipsw"
+          URL[18.6]="https://updates.cdn-apple.com/2025SummerFCS/fullrestores/082-99868/5D43A475-10CD-464F-8EA5-43619889DCB5/iPhone15,2_18.6_22G86_Restore.ipsw"
+          for v in 17.0 17.1 17.2 17.3 18.6; do
+            echo "=== reference $v ==="
+            rm -rf "/tmp/cache-$v" && mkdir -p "/tmp/cache-$v"
+            ipsw extract --dyld --dyld-arch arm64e --remote -o "/tmp/cache-$v" "${URL[$v]}"
+            find "/tmp/cache-$v" -maxdepth 3 | head -20
+            DSC=$(find "/tmp/cache-$v" -name dyld_shared_cache_arm64e -type f | head -1)
+            test -n "$DSC"
+            python3 tweak/ios17/reference.py "$v" "$(dirname "$DSC")"
+            rm -rf "/tmp/cache-$v"
+            df -h /
+          done
+      - name: Build compat libraries
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/shim:$PATH"
+          for v in 17.0 17.1 17.2 17.3; do
+            echo "=== build_compat $v ==="
+            python3 tweak/ios17/build_compat.py "$v"
+          done
+      - name: Package deb
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/shim:$PATH"
+          python3 tweak/ios17/package.py --roothide
+          ls -lh build/ios17/*.deb
+      - name: Upload deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-lite17-zh-deb
+          path: build/ios17/*.deb
+          if-no-files-found: error
+          retention-days: 14
