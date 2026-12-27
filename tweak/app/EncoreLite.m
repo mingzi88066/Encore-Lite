@@ -315,15 +315,17 @@ static void removeZips(void) {
 }
 static NSURL *exportLogs(void) {
     Zip *zip = [Zip new]; NSArray *apps = appList(); struct utsname machine; uname(&machine);
-    NSMutableString *summary = [NSMutableString stringWithFormat:@"Encore Lite %@\nDate: %@\nModel: %s\niOS: %@\nApp Store compatibility: %@\ndecrypt.day downloads: %@\nAutomatic updates: %@\nJailbreak: %@\n",
-        packageVersion(), NSDate.date, machine.machine, UIDevice.currentDevice.systemVersion, reportsNewer() ? @"on" : @"off", decryptDayName(), updatesByItself() ? @"on" : @"off", jailbreakName()];
+    NSMutableString *summary = [NSMutableString stringWithFormat:ELText(@"Encore Lite %@\nDate: %@\nModel: %s\niOS: %@\nApp Store compatibility: %@\ndecrypt.day downloads: %@\nAutomatic updates: %@\nJailbreak: %@\n",
+        @"Encore Lite %@\n日期: %@\n机型: %s\niOS: %@\nApp Store 兼容模式: %@\n从 decrypt.day 下载: %@\n自动更新补丁: %@\n越狱环境: %@\n"),
+        packageVersion(), NSDate.date, machine.machine, UIDevice.currentDevice.systemVersion, reportsNewer() ? ELText(@"on", @"开启") : ELText(@"off", @"关闭"),
+        decryptDayName(), updatesByItself() ? ELText(@"on", @"开启") : ELText(@"off", @"关闭"), jailbreakName()];
     NSDictionary *active = workingNow();
     NSDate *started = active[@"stepStarted"];
     if (active && [started isKindOfClass:NSDate.class])
-        [summary appendFormat:@"Current stage: %@ (%.0f s)\n", active[@"step"], MAX(0.0, -started.timeIntervalSinceNow)];
+        [summary appendFormat:ELText(@"Current stage: %@ (%.0f s)\n", @"当前阶段: %@ (%.0f 秒)\n"), active[@"step"], MAX(0.0, -started.timeIntervalSinceNow)];
     void (^add)(NSString *, NSString *) = ^(NSString *path, NSString *folder) {
         NSError *error; NSData *data = [NSData dataWithContentsOfFile:path options:0 error:&error];
-        [summary appendFormat:@"%@: %@\n", path.lastPathComponent, data ? @"found" : error.localizedDescription];
+        [summary appendFormat:@"%@: %@\n", path.lastPathComponent, data ? ELText(@"found", @"已找到") : error.localizedDescription];
         if (data) [zip add:[folder stringByAppendingPathComponent:path.lastPathComponent] data:data];
     };
     for (NSString *path in logFiles()) add(path, @"logs");
@@ -331,7 +333,7 @@ static NSURL *exportLogs(void) {
     add(stateFile(@"decrypting.log"), @"logs");
     for (NSString *name in @[@"status.plist", @"working.plist", @"result.plist", @"failures.plist", @"skip.plist"]) add(stateFile(name), @"state");
     NSData *failed = failedInstalls();
-    [summary appendFormat:@"Installer log: %@\n", access([kInstaller stringByAppendingPathComponent:@"mobile_installation.log.0"].fileSystemRepresentation, R_OK) ? @(strerror(errno)) : failed ? @"has failed installs" : @"no failed installs"];
+    [summary appendFormat:ELText(@"Installer log: %@\n", @"安装器日志: %@\n"), access([kInstaller stringByAppendingPathComponent:@"mobile_installation.log.0"].fileSystemRepresentation, R_OK) ? @(strerror(errno)) : failed ? ELText(@"has failed installs", @"有失败的安装记录") : ELText(@"no failed installs", @"无失败的安装记录")];
     if (failed) [zip add:@"logs/failed-installs.log" data:failed];
     for (NSDictionary *app in apps) {
         NSString *identifier = text(app[@"id"]);
@@ -353,8 +355,8 @@ static NSURL *exportLogs(void) {
         }
         if (data && concerns(data, apps)) { [zip add:[@"crashes" stringByAppendingPathComponent:[report[@"path"] lastPathComponent]] data:data]; count++; }
     }
-    [summary appendFormat:@"Crash reports: %d\n", count];
-    if (cellular) [summary appendFormat:@"CommCenter strlen / NEPathEventObserver crashes in the last week: %d\n", cellular];
+    [summary appendFormat:ELText(@"Crash reports: %d\n", @"崩溃报告: %d\n"), count];
+    if (cellular) [summary appendFormat:ELText(@"CommCenter strlen / NEPathEventObserver crashes in the last week: %d\n", @"最近一周 CommCenter strlen / NEPathEventObserver 崩溃: %d\n"), cellular];
     [zip add:@"summary.txt" data:[summary dataUsingEncoding:NSUTF8StringEncoding]];
     NSDateFormatter *format = [NSDateFormatter new];
     format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; format.dateFormat = @"yyyy-MM-dd-HHmm";

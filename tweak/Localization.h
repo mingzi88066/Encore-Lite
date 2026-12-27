@@ -18,7 +18,9 @@ static inline BOOL ELUsesChinese(void) {
             if ([mobile isKindOfClass:NSArray.class] && [mobile count]) languages = mobile;
         }
 #endif
-        chinese = [[NSBundle preferredLocalizationsFromArray:@[@"en", @"zh-Hans"] forPreferences:languages].firstObject isEqual:@"zh-Hans"];
+        // 中文版：系统首选语言为英语时用英文，其他语言（含简体/繁体中文）一律回退到简体中文。
+        NSString *first = [languages.firstObject isKindOfClass:NSString.class] ? [languages.firstObject lowercaseString] : @"zh-hans";
+        chinese = ![first hasPrefix:@"en"];
     });
     return chinese;
 }
@@ -41,8 +43,10 @@ static inline NSString *ELReason(NSString *reason) {
             @"its program could not be rewritten": @"无法改写主程序",
             @"cannot write the record": @"无法写入记录",
             @"unknown error": @"未知错误",
+            @"an older format, and nothing is missing": @"旧格式，且没有缺失项",
         };
         prefixes = @{
+            @"an app cannot be exported on ": @"无法在此系统导出 App：",
             @"decryption failed (": @"解密失败 (",
             @"encore-patch ended unexpectedly (": @"encore-patch 意外退出 (",
             @"cannot copy the app: ": @"无法复制 App，",
@@ -65,6 +69,7 @@ static inline NSString *ELReason(NSString *reason) {
             @" is not as the App Store delivered it": @" 与 App Store 原版不符",
             @" disappeared": @" 已不存在",
             @" supports iOS 16 already": @" 已支持 iOS 16",
+            @" supports iOS 17 already": @" 已支持 iOS 17",
             @" has no libraries of Encore Lite in it": @" 未包含 Encore Lite 兼容库",
             @" was reinstalled or updated since; nothing to restore": @" 已重新安装或更新，无法恢复",
             @" was only signed again, and does not open without that": @" 仅重新签名过，恢复后将无法打开",
